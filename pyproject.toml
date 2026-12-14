@@ -15,6 +15,9 @@ Repository = "https://github.com/CERBSim/cerbsim_ngapp_style"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+cerbsim_ngapp_style = ["fonts/*", "*.md"]
+
 [tool.setuptools_scm]
 version_file = "src/cerbsim_ngapp_style/_version.py"
 local_scheme = "no-local-version"

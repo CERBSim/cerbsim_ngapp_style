@@ -12,6 +12,9 @@ Usage::
     bar.ui_class = cb.app_bar
 """
 
+import base64
+import functools
+import importlib.resources
 from ngapp.style import Style, StyleSheet, Theme
 
 try:
@@ -19,12 +22,22 @@ try:
 except (ImportError, ModuleNotFoundError):
     __version__ = "0.0.0.dev0"
 
-__all__ = ["theme", "kb_theme", "css", "install", "set_theme", "is_dark", "VIEWPORT_CLEAR", "SECTION_COLORS"]
+__all__ = ["theme", "kb_theme", "css", "install", "set_theme", "is_dark", "VIEWPORT_CLEAR", "SECTION_COLORS",
+           "ACCENT", "accent_hex"]
 
 VIEWPORT_CLEAR = {
-    "light": (0.933, 0.945, 0.961),
-    "dark": (0.290, 0.333, 0.400),  # #4a5566 slate
+    "light": (0.941, 0.945, 0.953),  # #f0f1f3
+    "dark": (0.416, 0.439, 0.486),  # #6a707c
 }
+
+# Accent as hex for places that cannot read CSS variables (plots, 3D scene)
+ACCENT = {"light": "#1f5a75", "dark": "#5aaacb"}
+
+
+def accent_hex():
+    """Accent colour of the active theme as hex"""
+    return ACCENT["dark" if _active_theme == "dark" else "light"]
+
 
 VIEWPORT_TEXT = {
     "light": (0.0, 0.0, 0.0),
@@ -34,25 +47,35 @@ VIEWPORT_TEXT = {
 
 RAW = {
     # Slate neutrals
-    "--slate-50": "#f6f8fa",
-    "--slate-100": "#eceff3",
-    "--slate-200": "#dde2e9",
-    "--slate-300": "#c3cad6",
-    "--slate-400": "#9aa4b4",
-    "--slate-500": "#6b7689",
-    "--slate-600": "#4d5768",
-    "--slate-700": "#38414f",
-    "--slate-800": "#232a36",
-    "--slate-900": "#161b24",
-    "--slate-950": "#0d1117",
+    "--slate-50": "#f7f8f9",
+    "--slate-100": "#eeeff1",
+    "--slate-200": "#e0e2e6",
+    "--slate-300": "#c8cbd1",
+    "--slate-400": "#a0a6ae",
+    "--slate-500": "#737881",
+    "--slate-600": "#545961",
+    "--slate-700": "#3e4249",
+    "--slate-800": "#282b31",
+    "--slate-900": "#1a1c20",
+    "--slate-950": "#101214",
     "--ink": "#1b222d",  # logo navy
-    # Accent blue
+    # Petrol, the brand accent
+    "--petrol-50": "#eff3f5",
+    "--petrol-100": "#dde6ea",
+    "--petrol-200": "#b7cad3",
+    "--petrol-300": "#84a4b3",
+    "--petrol-400": "#507e93",
+    "--petrol-500": "#1f5a75",  # primary accent
+    "--petrol-600": "#1a4c63",
+    "--petrol-700": "#163f52",
+    "--petrol-800": "#113240",
+    # Blue
     "--blue-50": "#eef4ff",
     "--blue-100": "#d9e6ff",
     "--blue-200": "#b4ccff",
     "--blue-300": "#84a9fb",
     "--blue-400": "#5587f4",
-    "--blue-500": "#2f6fe5",  # primary accent
+    "--blue-500": "#2f6fe5",
     "--blue-600": "#1f57c9",
     "--blue-700": "#1b46a0",
     "--blue-800": "#1b3c80",
@@ -79,7 +102,7 @@ LIGHT = {
     "--surface": "#ffffff",
     "--panel": "var(--slate-50)",
     "--panel-header": "var(--slate-100)",
-    "--viewport": "#eef1f5",
+    "--viewport": "#f0f1f3",
     "--overlay": "rgba(13,17,23,.45)",
     # Foreground / text
     "--fg": "var(--slate-900)",
@@ -91,75 +114,79 @@ LIGHT = {
     "--border": "var(--slate-200)",
     "--border-strong": "var(--slate-300)",
     "--border-faint": "var(--slate-100)",
-    "--ring": "color-mix(in srgb, var(--blue-500) 45%, transparent)",
+    "--ring": "color-mix(in srgb, var(--petrol-500) 45%, transparent)",
     # Accent / interactive
-    "--accent": "var(--blue-500)",
-    "--accent-hover": "var(--blue-600)",
-    "--accent-active": "var(--blue-700)",
+    "--accent": "var(--petrol-500)",
+    "--accent-hover": "var(--petrol-600)",
+    "--accent-active": "var(--petrol-700)",
     "--accent-fg": "#ffffff",
-    "--accent-subtle": "var(--blue-50)",
-    "--accent-border": "var(--blue-200)",
-    "--link": "var(--blue-600)",
+    "--accent-subtle": "color-mix(in srgb, var(--accent) 20%, transparent)",
+    "--accent-border": "color-mix(in srgb, var(--accent) 45%, transparent)",
+    "--link": "var(--petrol-600)",
     # Semantic states
     "--success": "#1f8a5b", "--success-bg": "var(--green-50)",
     "--warning": "#b56f0e", "--warning-bg": "var(--amber-50)",
     "--danger": "#cf3a3a", "--danger-bg": "var(--red-50)",
-    "--info": "#1572a0", "--info-bg": "var(--cyan-50)",
+    "--info": "var(--accent)", "--info-bg": "var(--accent-subtle)",
     # Mesh/wireframe motif
     "--mesh-line": "color-mix(in srgb, var(--ink) 70%, transparent)",
-    "--mesh-fill": "color-mix(in srgb, var(--blue-500) 12%, transparent)",
+    "--mesh-fill": "color-mix(in srgb, var(--accent) 12%, transparent)",
 }
 
 DARK = {
     "color-scheme": "dark",
-    "--bg": "#1f262e",
-    "--bg-subtle": "#252d36",
-    "--bg-muted": "#333d48",
-    "--surface": "#28313a",
-    "--panel": "#222a32",
-    "--panel-header": "#2c353f",
-    "--viewport": "#161b22",
+    "--bg": "#23262a",
+    "--bg-subtle": "#292d32",
+    "--bg-muted": "#383d43",
+    "--surface": "#2c3135",
+    "--panel": "#262a2e",
+    "--panel-header": "#31353a",
+    "--viewport": "#6a707c",
     "--overlay": "rgba(0,0,0,.5)",
-    "--fg": "#d3dae3",
-    "--fg-muted": "#aab3c0",
-    "--fg-subtle": "#828d9c",
-    "--fg-faint": "#66707e",
+    "--fg": "#d7dadf",
+    "--fg-muted": "#afb4ba",
+    "--fg-subtle": "#888e96",
+    "--fg-faint": "#6c7178",
     "--fg-on-accent": "var(--slate-950)",
-    "--border": "#3a4450",
-    "--border-strong": "#4c5765",
-    "--border-faint": "#2e3741",
-    "--ring": "color-mix(in srgb, var(--blue-400) 55%, transparent)",
-    "--accent": "var(--blue-400)",
-    "--accent-hover": "var(--blue-300)",
-    "--accent-active": "var(--blue-200)",
+    "--border": "#40444a",
+    "--border-strong": "#52585f",
+    "--border-faint": "#33373c",
+    "--ring": "color-mix(in srgb, #5aaacb 55%, transparent)",
+    "--accent": "#5aaacb",
+    "--accent-hover": "#7dbdd7",
+    "--accent-active": "#a3d0e3",
     "--accent-fg": "var(--slate-950)",
-    "--accent-subtle": "color-mix(in srgb, var(--blue-500) 18%, transparent)",
-    "--accent-border": "color-mix(in srgb, var(--blue-400) 40%, transparent)",
-    "--link": "var(--blue-300)",
+    "--accent-subtle": "color-mix(in srgb, var(--accent) 18%, transparent)",
+    "--accent-border": "color-mix(in srgb, var(--accent) 45%, transparent)",
+    "--link": "var(--accent)",
     "--success": "#2faa72", "--success-bg": "color-mix(in srgb,#2faa72 16%,transparent)",
     "--warning": "#e0921a", "--warning-bg": "color-mix(in srgb,#e0921a 16%,transparent)",
     "--danger": "#e25555", "--danger-bg": "color-mix(in srgb,#e25555 16%,transparent)",
-    "--info": "#21b3c2", "--info-bg": "color-mix(in srgb,#21b3c2 16%,transparent)",
-    "--mesh-line": "color-mix(in srgb, var(--blue-300) 60%, transparent)",
-    "--mesh-fill": "color-mix(in srgb, var(--blue-400) 14%, transparent)",
+    "--info": "var(--accent)", "--info-bg": "var(--accent-subtle)",
+    "--mesh-line": "color-mix(in srgb, var(--accent) 60%, transparent)",
+    "--mesh-fill": "color-mix(in srgb, var(--accent) 14%, transparent)",
 }
 
 
 # Theme-independent scale tokens.
 SCALE = {
     # Fonts
-    "--font-sans": "'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-    "--font-mono": "'IBM Plex Mono', ui-monospace, 'SF Mono', 'JetBrains Mono', 'Menlo', monospace",
-    # Type scale (base 14px)
-    "--t-h1": "1.875rem", "--t-h2": "1.5rem", "--t-h3": "1.1875rem", "--t-h4": "1rem",
-    "--t-body": "0.875rem", "--t-small": "0.8125rem", "--t-micro": "0.6875rem",
-    "--t-mono": "0.8125rem",
+    "--font-sans": "'Source Sans 3', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "--font-mono": "'Source Code Pro', ui-monospace, 'SF Mono', 'JetBrains Mono', 'Menlo', monospace",
+    # Type scale: 11 / 12 / 13 / 15 / 20 px, weights 400 and 600
+    "--t-h1": "20px", "--t-h2": "20px", "--t-h3": "20px", "--t-h4": "15px",
+    "--t-body": "15px", "--t-small": "13px", "--t-micro": "12px", "--t-tiny": "11px",
+    "--t-mono": "13px",
     "--ls-tight": "-0.02em", "--ls-snug": "-0.01em", "--ls-label": "0.06em",
+    # Rows: one height for every single-line element, heads and bar derived
+    "--row": "24px", "--row-head": "28px", "--row-bar": "36px",
+    # dense fields; --field-msg is the space kept under a field for its message
+    "--field-row": "var(--row)", "--field-msg": "0px",
     # Spacing (4px grid)
     "--sp-1": "2px", "--sp-2": "4px", "--sp-3": "8px", "--sp-4": "12px",
     "--sp-5": "16px", "--sp-6": "20px", "--sp-7": "24px", "--sp-8": "32px",
     # Radii
-    "--r-xs": "3px", "--r-sm": "4px", "--r-md": "6px", "--r-lg": "8px",
+    "--r-xs": "4px", "--r-sm": "4px", "--r-md": "4px", "--r-lg": "4px",
     "--r-pill": "999px",
     # Elevation
     "--shadow-xs": "0 1px 1px rgba(13,17,23,.04), 0 1px 2px rgba(13,17,23,.06)",
@@ -190,13 +217,13 @@ SECTION_COLORS = {
 
 # Maps the brand onto Quasar's color slots so Quasar components inherit it.
 theme = Theme(
-    primary="#2f6fe5",
+    primary="#1f5a75",
     secondary="#4d5768",
-    accent="#1597a6",
+    accent="#1f5a75",
     dark="#1b222d",
     positive="#1f8a5b",
     negative="#cf3a3a",
-    info="#1572a0",
+    info="#1f5a75",
     warning="#b56f0e",
     border="var(--border)",
 )
@@ -207,7 +234,7 @@ theme = Theme(
 # theme above). The keybinding stylesheet is built at import time, so use concrete
 # colors that read well on the indicator's dark background in both app themes.
 kb_theme = Theme(
-    accent="#5587f4",   # brand blue (--blue-400)
+    accent="#5aaacb",   # petrol on dark
     hint="#94a3b8",
     muted="#cbd5e1",
     border="var(--border)",
@@ -241,8 +268,7 @@ brand = _cls(
 # Designer template's `.tb-app b` (semibold, tight tracking), a touch larger.
 brand_wordmark = _cls(
     "cb-brand-wordmark",
-    font_family="var(--font-sans)", font_size="14px", font_weight="600",
-    letter_spacing="var(--ls-snug)", color="var(--fg)", white_space="nowrap",
+    font_family="var(--font-sans)", font_size="15px", font_weight="600", color="var(--fg)", white_space="nowrap",
 )
 toolbar = _cls(
     "cb-toolbar", display="flex", align_items="center", gap="2px", color="var(--fg-muted)"
@@ -266,24 +292,23 @@ menu_card = _cls(
     box_shadow="var(--shadow-pop)", padding="6px",
 )
 menu_h = _cls(
-    "cb-menu-h", font_size="10px", font_weight="600", letter_spacing="0.05em",
-    text_transform="uppercase", color="var(--fg-subtle)", padding="6px 8px 4px",
+    "cb-menu-h", font_size="11px", font_weight="600", color="var(--fg-subtle)", padding="6px 8px 4px",
 )
 menu_row = _cls(
     "cb-menu-row", display="flex", align_items="center", justify_content="space-between",
     gap="12px", padding="6px 8px", min_height="34px",
 )
-menu_label = _cls("cb-menu-label", font_size="12.5px", color="var(--fg)")
+menu_label = _cls("cb-menu-label", font_size="13px", color="var(--fg)")
 menu_sep = _cls("cb-menu-sep", height="1px", background="var(--border)", margin="5px 6px")
 menu_item = _cls(
     "cb-menu-item", display="flex", align_items="center", gap="10px", min_height="32px",
-    padding="5px 8px", border_radius="var(--r-sm)", font_size="12.5px",
+    padding="5px 8px", border_radius="var(--r-sm)", font_size="13px",
     color="var(--fg)", cursor="pointer",
 )
 css.add_rule(".cb-menu-item:hover", Style(background="var(--bg-muted)"))
 css.add_rule(".cb-menu-item .q-icon", Style(font_size="15px", color="var(--fg-subtle)"))
 menu_item_meta = _cls(
-    "cb-menu-item-meta", margin_left="auto", color="var(--fg-subtle)", font_size="11px",
+    "cb-menu-item-meta", margin_left="auto", color="var(--fg-subtle)", font_size="12px",
 )
 # Style Quasar inputs/selects inside the menu as clean bordered boxes.
 _M = ".cb-menu "
@@ -295,7 +320,7 @@ css.add_rule(_M + ".q-field__control::after", Style(display="none"))
 css.add_rule(_M + ".q-field--focused .q-field__control", Style(
     border_color="var(--accent)", box_shadow="0 0 0 2px var(--ring)"))
 css.add_rule(_M + ".q-field__native, " + _M + ".q-field__input", Style(
-    font_family="var(--font-mono)", font_size="12px", color="var(--fg)", padding="0",
+    font_family="var(--font-sans)", font_size="13px", color="var(--fg)", padding="0",
     min_height="28px"))
 css.add_rule(_M + ".q-field__append .q-icon", Style(color="var(--fg-subtle)", font_size="18px"))
 css.add_rule(_M + ".q-field", Style(max_width="146px"))
@@ -318,7 +343,7 @@ for _panel_cls in (sidebar_nav, sidebar_props):
         .rule(".q-field--dense .q-field__control", min_height="32px") \
         .rule(".q-field--dense .q-field__label", font_size="var(--t-micro)", color="var(--fg-subtle)") \
         .rule(".q-field--dense .q-field__native", font_size="var(--t-small)", padding_top="0",
-              font_family="var(--font-mono)", color="var(--fg)") \
+              font_family="var(--font-sans)", color="var(--fg)") \
         .rule(".q-field--dense .q-field__marginal", height="32px") \
         .rule(".q-slider", margin="4px 0") \
         .rule(".q-expansion-item > .q-expansion-item__container > .q-item",
@@ -343,7 +368,7 @@ css.add_rule(_P + ".q-field--focused .q-field__control", Style(
     border_color="var(--accent)", box_shadow="0 0 0 2px var(--ring)"))
 css.add_rule(_P + ".q-field__marginal", Style(height="30px"))
 css.add_rule(_P + ".q-field__native, " + _P + ".q-field__input", Style(
-    color="var(--fg)", font_family="var(--font-mono)", font_size="12px",
+    color="var(--fg)", font_family="var(--font-sans)", font_size="13px",
     padding="0", line_height="30px"))
 css.add_rule(_P + ".q-field__append .q-icon", Style(color="var(--fg-subtle)", font_size="18px"))
 css.add_rule(_P + ".q-field--error .q-field__control", Style(border_color="var(--danger)"))
@@ -375,7 +400,7 @@ css.add_rule(".cb-cmap-opt:hover", Style(background="var(--bg-muted)"))
 css.add_rule(".cb-cmap-opt .q-icon", Style(display="none", color="var(--accent)", font_size="15px"))
 cmap_opt_on = _cls("cb-cmap-opt-on", background="var(--accent-subtle)")
 css.add_rule(".cb-cmap-opt-on .q-icon", Style(display="flex"))
-cmap_opt_name = _cls("cb-cmap-opt-name", flex="1", font_size="12.5px", color="var(--fg)")
+cmap_opt_name = _cls("cb-cmap-opt-name", flex="1", font_size="13px", color="var(--fg)")
 css.add_rule(".cb-cmap-opt-on .cb-cmap-opt-name", Style(color="var(--accent)", font_weight="600"))
 cmap_swatch = _cls(
     "cb-cmap-swatch",
@@ -417,7 +442,7 @@ legend_title = _cls(
     "cb-legend-title", display="flex", align_items="center", margin_bottom="7px",
 )
 legend_quantity = _cls(
-    "cb-legend-quantity", flex="1", font_size="11.5px", font_weight="600", color="var(--fg)",
+    "cb-legend-quantity", flex="1", font_size="12px", font_weight="600", color="var(--fg)",
     overflow="hidden", text_overflow="ellipsis", white_space="nowrap",
 )
 # Component selector (|u| / ux / uy / uz) sitting beside the legend title.
@@ -425,12 +450,12 @@ legend_comp = _cls(
     "cb-legend-comp", display="flex", align_items="center", gap="4px", flex="none",
 )
 css.add_rule(".cb-legend-comp .cb-seg-btn",
-             Style(height="19px", padding="0 5px", font_size="10.5px"))
+             Style(height="19px", padding="0 5px", font_size="11px"))
 # Standalone |u| pill (shown beside the component dropdown for >3-component fields).
 legend_pill = _cls(
     "cb-legend-pill",
     display="flex", align_items="center", justify_content="center",
-    height="19px", padding="0 6px", font_size="10.5px", font_weight="500",
+    height="19px", padding="0 6px", font_size="11px", font_weight="400",
     color="var(--fg-muted)", cursor="pointer", user_select="none",
     border="1px solid var(--border-strong)", border_radius="var(--r-sm)",
     background="var(--surface)", white_space="nowrap", flex="none",
@@ -446,7 +471,7 @@ css.add_rule(".cb-vp-legend .q-field__control", Style(
 css.add_rule(".cb-vp-legend .q-field__control::before", Style(display="none"))
 css.add_rule(".cb-vp-legend .q-field__control::after", Style(display="none"))
 css.add_rule(".cb-vp-legend .q-field__native", Style(
-    font_family="var(--font-mono)", font_size="11.5px", color="var(--fg)", padding="0",
+    font_family="var(--font-sans)", font_size="12px", color="var(--fg)", padding="0",
     min_height="18px", line_height="18px"))
 css.add_rule(".cb-vp-legend .q-field__control:hover",
              Style(box_shadow="inset 0 -1px 0 var(--border-strong)"))
@@ -475,7 +500,7 @@ css.add_rule(".cb-legend-bar:hover", Style(box_shadow="0 0 0 2px var(--ring)"))
 legend_ticks = _cls(
     "cb-legend-ticks", display="flex", flex_direction="column",
     justify_content="space-between", height="128px", min_width="10ch",
-    font_family="var(--font-mono)", font_size="11.5px", color="var(--fg-muted)",
+    font_family="var(--font-sans)", font_size="12px", color="var(--fg-muted)",
 )
 
 
@@ -506,8 +531,7 @@ panel_header = _cls(
 )
 panel_header_title = _cls(
     "cb-panel-header-title",
-    font_size="11px", font_weight="600", letter_spacing="var(--ls-label)",
-    text_transform="uppercase", color="var(--fg-muted)",
+    font_size="12px", font_weight="600", color="var(--fg-muted)",
 )
 # Scrollable body region of a side panel.
 panel_scroll = _cls(
@@ -527,7 +551,7 @@ css.add_rule(".cb-nav-search:focus-within", Style(
 nav_search.rule(".q-field--dense .q-field__control", min_height="30px", height="30px")
 nav_search.rule(".q-field__marginal", height="30px", color="var(--fg-subtle)")
 nav_search.rule(".q-field__native", font_family="var(--font-sans)",
-                font_size="12.5px", color="var(--fg)", padding="0")
+                font_size="13px", color="var(--fg)", padding="0")
 
 # Group header row (clickable, with caret + icon + name + count badge).
 nav_group_row = _cls(
@@ -546,12 +570,11 @@ nav_group_caret_collapsed = _cls(
 )
 nav_group_name = _cls(
     "cb-nav-group-name",
-    flex="1", font_size="10.5px", font_weight="600", letter_spacing="var(--ls-label)",
-    text_transform="uppercase",
+    flex="1", font_size="11px", font_weight="600",
 )
 nav_count_badge = _cls(
     "cb-nav-count-badge",
-    font_family="var(--font-mono)", font_size="10px", color="var(--fg-faint)",
+    font_family="var(--font-sans)", font_size="11px", color="var(--fg-faint)",
     background="var(--bg-muted)", border_radius="var(--r-pill)",
     padding="1px 6px", min_width="18px", text_align="center",
 )
@@ -569,21 +592,20 @@ nav_item_active = _cls(
 )
 nav_number_hint = _cls(
     "cb-nav-number-hint",
-    font_family="var(--font-mono)", font_size="var(--t-micro)",
+    font_family="var(--font-sans)", font_size="var(--t-micro)",
     color="var(--fg-faint)", min_width="14px", text_align="center",
 )
 nav_side = _cls("cb-nav-side", min_width="14px", padding_right="0")
 nav_empty = _cls(
     "cb-nav-empty",
-    padding="4px 12px 8px 30px", font_size="11.5px", color="var(--fg-faint)",
+    padding="4px 12px 8px 30px", font_size="12px", color="var(--fg-faint)",
     font_style="italic",
 )
 
 # Property panel
 prop_title = _cls(
     "cb-prop-title",
-    font_size="var(--t-micro)", letter_spacing="var(--ls-label)",
-    text_transform="uppercase", font_weight="600", color="var(--fg-subtle)",
+    font_size="var(--t-micro)", font_weight="600", color="var(--fg-subtle)",
     padding="8px 16px 6px", display="flex", align_items="center", gap="8px",
 )
 prop_title_text = _cls("cb-prop-title-text", flex="1")
@@ -632,14 +654,11 @@ css.add_rule(".cb-psec-head.cb-collapsed .cb-psec-caret", Style(transform="rotat
 
 psec_ico = _cls(
     "cb-psec-ico",
-    width="24px", height="24px", border_radius="var(--r-sm)", flex="none",
-    display="flex", align_items="center", justify_content="center",
+    display="none",
 )
-css.add_rule(".cb-psec-ico .q-icon", Style(font_size="15px"))
 psec_title = _cls(
     "cb-psec-title", flex="1",
-    font_size="12px", font_weight="600", letter_spacing="0.03em",
-    text_transform="uppercase", color="var(--fg)",
+    font_size="13px", font_weight="600", color="var(--fg)",
 )
 psec_body = _cls(
     "cb-psec-body",
@@ -651,8 +670,7 @@ psec_more = _cls(
     "cb-psec-more",
     display="inline-flex", align_items="center", gap="6px", cursor="pointer",
     user_select="none", align_self="flex-start", color="var(--link)",
-    font_size="10.5px", font_weight="600", letter_spacing="0.03em",
-    text_transform="uppercase",
+    font_size="11px", font_weight="600",
 )
 css.add_rule(".cb-psec-more .q-icon", Style(font_size="13px",
              transition="transform var(--dur-1) var(--ease)"))
@@ -685,20 +703,19 @@ prop_identity_ico = _cls(
 css.add_rule(".cb-prop-identity-ico .q-icon", Style(font_size="20px"))
 prop_identity_name = _cls(
     "cb-prop-identity-name",
-    font_size="14px", font_weight="600", color="var(--fg)", line_height="1.2",
+    font_size="15px", font_weight="600", color="var(--fg)", line_height="1.2",
     overflow="hidden", text_overflow="ellipsis", white_space="nowrap",
 )
 prop_identity_sub = _cls(
     "cb-prop-identity-sub",
-    font_size="10px", font_weight="600", letter_spacing="0.06em",
-    text_transform="uppercase", color="var(--fg-subtle)", margin_top="2px",
+    font_size="11px", font_weight="600", color="var(--fg-subtle)", margin_top="2px",
 )
 # Cross-reference link row ("Open as mesh" / "Open geometry").
 xref_row = _cls(
     "cb-xref-row",
     display="flex", align_items="center", gap="8px", height="32px",
     margin="0 12px 8px", padding="0 11px", border_radius="var(--r-sm)",
-    color="var(--accent)", font_size="12.5px", cursor="pointer", user_select="none",
+    color="var(--accent)", font_size="13px", cursor="pointer", user_select="none",
     background="var(--accent-subtle)",
 )
 css.add_rule(".cb-xref-row:hover", Style(background="var(--accent-border)"))
@@ -713,7 +730,7 @@ seg = _cls(
 seg_btn = _cls(
     "cb-seg-btn",
     flex="1", display="flex", align_items="center", justify_content="center",
-    height="28px", padding="0 8px", font_size="11.5px", font_weight="500",
+    height="28px", padding="0 8px", font_size="12px", font_weight="400",
     color="var(--fg-muted)", cursor="pointer", user_select="none",
     background="var(--surface)", white_space="nowrap",
 )
@@ -729,22 +746,21 @@ prop_summary = _cls(
 ps_row = _cls("cb-ps-row", display="flex", align_items="center", gap="10px")
 ps_lab = _cls(
     "cb-ps-lab",
-    font_size="10px", font_weight="600", letter_spacing="0.05em",
-    text_transform="uppercase", color="var(--fg-subtle)", flex="none", min_width="54px",
+    font_size="11px", font_weight="600", color="var(--fg-subtle)", flex="none", min_width="54px",
 )
 ps_q = _cls("cb-ps-q", font_size="13px", font_weight="600", color="var(--fg)")
 ps_scale = _cls(
     "cb-ps-scale",
     display="grid", grid_template_columns="1fr auto 1fr", align_items="center", gap="8px",
 )
-ps_end = _cls("cb-ps-end", font_family="var(--font-mono)", font_size="11.5px", color="var(--fg)")
+ps_end = _cls("cb-ps-end", font_family="var(--font-sans)", font_size="12px", color="var(--fg)")
 ps_end_r = _cls("cb-ps-end-r", text_align="right")
 ps_auto = _cls(
     "cb-ps-auto",
     display="inline-flex", align_items="center", gap="5px", height="24px",
     padding="0 10px", cursor="pointer", user_select="none",
     border="1px solid var(--border-strong)", border_radius="var(--r-pill)",
-    background="var(--surface)", font_size="11px", color="var(--fg-muted)",
+    background="var(--surface)", font_size="12px", color="var(--fg-muted)",
     white_space="nowrap",
 )
 css.add_rule(".cb-ps-auto .q-icon", Style(font_size="12px"))
@@ -758,28 +774,26 @@ ps_auto_on = _cls(
 opt_chips = _cls("cb-opt-chips", display="flex", flex_wrap="wrap", gap="6px")
 opt_chip = _cls(
     "cb-opt-chip",
-    display="inline-flex", align_items="center", gap="6px", height="30px",
+    display="inline-flex", align_items="center", gap="6px", height="var(--row)",
     padding="0 11px", cursor="pointer", user_select="none", white_space="nowrap",
     border="1px solid var(--border-strong)", border_radius="var(--r-sm)",
-    background="var(--surface)", font_size="12px", color="var(--fg-muted)",
+    background="var(--surface)", font_size="13px", color="var(--fg-muted)",
     transition="all var(--dur-1) var(--ease)",
 )
 css.add_rule(".cb-opt-chip:hover", Style(background="var(--bg-muted)", color="var(--fg)"))
-css.add_rule(".cb-opt-chip .q-icon", Style(font_size="15px", color="var(--fg-subtle)"))
+css.add_rule(".cb-opt-chip .q-icon, .cb-ps-auto .q-icon", Style(display="none"))
 opt_chip_on = _cls(
     "cb-opt-chip-on",
     background="var(--accent-subtle)", border_color="var(--accent-border)",
     color="var(--accent)",
 )
-css.add_rule(".cb-opt-chip-on .q-icon", Style(color="var(--accent)"))
-opt_chip_sm = _cls("cb-opt-chip-sm", height="26px", padding="0 9px", font_size="11.5px")
+opt_chip_sm = _cls("cb-opt-chip-sm", height="var(--row)", padding="0 9px", font_size="12px")
 
-# ── Field (uppercase label over a control) + grids ───────────────────────────
-prop_field = _cls("cb-field", display="flex", flex_direction="column", gap="5px")
+# ── Field (label over a control) + grids ───────────────────────────
+prop_field = _cls("cb-field", display="flex", flex_direction="column", gap="4px")
 prop_flab = _cls(
     "cb-flab",
-    font_size="10.5px", font_weight="600", letter_spacing="0.04em",
-    text_transform="uppercase", color="var(--fg-subtle)",
+    font_size="11px", font_weight="400", color="var(--fg-subtle)",
 )
 row2 = _cls("cb-row2", display="grid", grid_template_columns="1fr 1fr", gap="8px")
 
@@ -792,15 +806,15 @@ prop_switch = _cls(
 )
 css.add_rule(".cb-switch::after", Style(
     content="''", position="absolute", top="2px", left="2px", width="14px", height="14px",
-    border_radius="50%", background="#fff", box_shadow="var(--shadow-xs)",
+    border_radius="50%", background="#fff",
     transition="transform var(--dur-1) var(--ease)",
 ))
-prop_switch_on = _cls("cb-switch-on", background="var(--accent)")
-css.add_rule(".cb-switch-on::after", Style(transform="translateX(14px)"))
+prop_switch_on = _cls("cb-switch-on", background="var(--fg-muted)")
+css.add_rule(".cb-switch-on::after", Style(transform="translateX(14px)", background="var(--surface)"))
 prop_toggle = _cls(
     "cb-toggle",
-    display="flex", align_items="center", justify_content="space-between",
-    gap="10px", font_size="12.5px", color="var(--fg)", min_height="24px",
+    display="flex", align_items="center", justify_content="flex-start",
+    gap="10px", font_size="13px", color="var(--fg)", height="var(--row)",
     cursor="pointer",
 )
 
@@ -808,9 +822,9 @@ prop_toggle = _cls(
 chk_pill = _cls(
     "cb-chk-pill",
     display="inline-flex", align_items="center", justify_content="center",
-    height="28px", min_width="34px", padding="0 11px",
-    border="1px solid var(--border-strong)", border_radius="var(--r-pill)",
-    font_size="12px", color="var(--fg-muted)", cursor="pointer", user_select="none",
+    height="var(--row)", min_width="34px", padding="0 11px",
+    border="1px solid var(--border-strong)", border_radius="var(--r-sm)",
+    font_size="13px", color="var(--fg-muted)", cursor="pointer", user_select="none",
 )
 chk_pill_on = _cls(
     "cb-chk-pill-on",
@@ -823,8 +837,7 @@ chk_inline = _cls("cb-chk-inline", display="flex", flex_wrap="wrap", gap="6px")
 # Uppercase micro label for section/inspector headers.
 label = _cls(
     "cb-label",
-    font_size="var(--t-micro)", font_weight="600", letter_spacing="var(--ls-label)",
-    text_transform="uppercase", color="var(--fg-subtle)",
+    font_size="var(--t-micro)", font_weight="600", color="var(--fg-subtle)",
 )
 field_label = _cls(
     "cb-field-label", font_size="var(--t-small)", color="var(--fg-muted)",
@@ -913,7 +926,7 @@ vp_clip = _cls(
 )
 vc_lab = _cls(
     "cb-vc-lab", display="inline-flex", align_items="center", gap="7px",
-    font_size="12px", font_weight="600", color="var(--fg)",
+    font_size="13px", font_weight="600", color="var(--fg)",
 )
 css.add_rule(".cb-vc-lab .q-icon", Style(font_size="15px", color="var(--accent)"))
 vc_offset = _cls(
@@ -921,7 +934,7 @@ vc_offset = _cls(
     border_left="1px solid var(--border)", border_right="1px solid var(--border)",
 )
 vc_o_val = _cls(
-    "cb-vc-o-val", font_family="var(--font-mono)", font_size="11px",
+    "cb-vc-o-val", font_family="var(--font-sans)", font_size="12px",
     color="var(--fg)", min_width="40px", text_align="right",
 )
 vc_axis = _cls("cb-vc-axis", width="108px")
@@ -947,25 +960,24 @@ bm_pop = _cls(
 )
 bm_menu = _cls("cb-bm-menu", padding="5px", min_width="190px", background="var(--surface)")
 bm_title = _cls(
-    "cb-bm-title", font_size="10px", font_weight="600", letter_spacing="0.05em",
-    text_transform="uppercase", color="var(--fg-subtle)", padding="5px 7px 6px",
+    "cb-bm-title", font_size="11px", font_weight="600", color="var(--fg-subtle)", padding="5px 7px 6px",
 )
 bm_row = _cls(
     "cb-bm-row", display="flex", align_items="center", gap="8px", height="28px",
     padding="0 7px", border_radius="var(--r-sm)", cursor="pointer",
-    font_size="12px", color="var(--fg)",
+    font_size="13px", color="var(--fg)",
 )
 css.add_rule(".cb-bm-row:hover", Style(background="var(--bg-muted)"))
 css.add_rule(".cb-bm-row .q-icon", Style(font_size="14px", color="var(--fg-subtle)"))
 bm_add = _cls(
     "cb-bm-add", display="flex", align_items="center", gap="7px", height="28px",
-    padding="0 7px", border_radius="var(--r-sm)", cursor="pointer", font_size="12px",
+    padding="0 7px", border_radius="var(--r-sm)", cursor="pointer", font_size="13px",
     color="var(--accent)", margin_top="2px", border_top="1px solid var(--border-faint)",
 )
 css.add_rule(".cb-bm-add:hover", Style(background="var(--accent-subtle)"))
 css.add_rule(".cb-bm-add .q-icon", Style(font_size="14px"))
 bm_empty = _cls(
-    "cb-bm-empty", font_size="11.5px", color="var(--fg-faint)", font_style="italic",
+    "cb-bm-empty", font_size="12px", color="var(--fg-faint)", font_style="italic",
     padding="6px 8px",
 )
 
@@ -979,17 +991,16 @@ vp_probe = _cls(
 )
 vp_probe_head = _cls(
     "cb-vp-probe-head", display="flex", align_items="center", gap="7px",
-    font_size="11px", font_weight="600", letter_spacing="0.03em",
-    text_transform="uppercase", color="var(--accent)",
+    font_size="12px", font_weight="600", color="var(--accent)",
 )
 css.add_rule(".cb-vp-probe-head .q-icon", Style(font_size="14px"))
 vp_probe_pt = _cls(
     "cb-vp-probe-pt", display="flex", align_items="baseline", justify_content="space-between",
-    gap="10px", font_family="var(--font-mono)", font_size="11px", color="var(--fg-muted)",
+    gap="10px", font_family="var(--font-sans)", font_size="12px", color="var(--fg-muted)",
 )
 vp_probe_val = _cls("cb-vp-probe-val", color="var(--accent)", font_weight="600", flex="none")
 vp_probe_hint = _cls(
-    "cb-vp-probe-hint", font_size="11.5px", color="var(--fg-subtle)", line_height="1.45",
+    "cb-vp-probe-hint", font_size="12px", color="var(--fg-subtle)", line_height="1.45",
 )
 # Screen-space line/point preview (markers + connecting segment). Children use
 # position:fixed at the click's CSS client coords (no devicePixelRatio math).
@@ -1057,17 +1068,16 @@ monitor_stat_header = _cls(
     gap="6px", line_height="1",
 )
 monitor_label = _cls(
-    "cb-monitor-label", font_size="9px", font_weight="600",
-    letter_spacing="var(--ls-label)", text_transform="uppercase", color="var(--fg-subtle)",
+    "cb-monitor-label", font_size="11px", font_weight="600", color="var(--fg-subtle)",
 )
 monitor_value = _cls(
     "cb-monitor-value",
-    font_family="var(--font-mono)", font_size="10.5px",
+    font_family="var(--font-sans)", font_size="11px",
     font_variant_numeric="tabular-nums", color="var(--fg)",
 )
 monitor_subvalue = _cls(
     "cb-monitor-subvalue",
-    font_family="var(--font-mono)", font_size="10px", color="var(--fg-faint)",
+    font_family="var(--font-sans)", font_size="11px", color="var(--fg-faint)",
 )
 monitor_bars = _cls(
     "cb-monitor-bars", display="flex", flex_direction="column", gap="1.5px",
@@ -1097,7 +1107,7 @@ ctlbar = _cls(
     display="flex", align_items="center", gap="16px", flex_wrap="wrap",
     flex="none", min_height="38px", padding="5px 12px",
     background="var(--panel-header)",
-    border_top="1px solid var(--border)", font_size="12px",
+    border_top="1px solid var(--border)", font_size="13px",
     color="var(--fg-muted)",
 )
 ctl_group = _cls(
@@ -1106,11 +1116,11 @@ ctl_group = _cls(
 )
 ctl_grow = _cls("cb-ctl-grow", flex="1", min_width="260px")
 ctl_label = _cls(
-    "cb-ctl-label", font_size="12px", font_weight="600", color="var(--fg)",
+    "cb-ctl-label", font_size="13px", font_weight="600", color="var(--fg)",
     white_space="nowrap", flex="none",
 )
 ctl_val = _cls(
-    "cb-ctl-val", font_family="var(--font-mono)", font_size="11.5px",
+    "cb-ctl-val", font_family="var(--font-sans)", font_size="12px",
     color="var(--fg)", min_width="86px", text_align="right", flex="none",
     font_variant_numeric="tabular-nums",
 )
@@ -1127,8 +1137,8 @@ ctl_seg = _cls(
 ctl_seg_btn = _cls(
     "cb-ctl-seg-btn",
     display="flex", align_items="center", justify_content="center",
-    height="24px", padding="0 8px", font_size="11px",
-    font_family="var(--font-mono)", font_variant_numeric="tabular-nums",
+    height="24px", padding="0 8px", font_size="12px",
+    font_family="var(--font-sans)", font_variant_numeric="tabular-nums",
     color="var(--fg-muted)", cursor="pointer", user_select="none",
     background="var(--surface)", white_space="nowrap",
 )
@@ -1153,7 +1163,7 @@ statusbar = _cls(
     height="28px", min_height="28px",
     padding="0 12px", background="var(--panel-header)",
     border_top="1px solid var(--border)",
-    font_size="11.5px", color="var(--fg-muted)",
+    font_size="12px", color="var(--fg-muted)",
 )
 status_item = _cls(
     "cb-status-item",
@@ -1162,20 +1172,20 @@ status_item = _cls(
 )
 css.add_rule(".cb-status-item:first-child", Style(padding_left="0"))
 status_num = _cls(
-    "cb-status-num", color="var(--fg)", font_family="var(--font-mono)",
+    "cb-status-num", color="var(--fg)", font_family="var(--font-sans)",
     font_variant_numeric="tabular-nums",
 )
 status_spacer = _cls("cb-status-spacer", flex="1")
 status_mode = _cls(
     "cb-status-mode",
     display="flex", align_items="center", gap="5px",
-    font_family="var(--font-mono)", font_size="10.5px", color="var(--accent)",
+    font_family="var(--font-sans)", font_size="11px", color="var(--accent)",
 )
 status_chip = _cls(
     "cb-status-chip",
     display="inline-flex", align_items="center", gap="6px",
     height="18px", padding="0 9px", border_radius="var(--r-pill)",
-    font_size="11px", font_weight="600",
+    font_size="12px", font_weight="600",
 )
 status_chip_ready = _cls(
     "cb-status-chip-ready",
@@ -1243,7 +1253,7 @@ viewport_overlay_visible = _cls("cb-viewport-overlay-visible", opacity="1")
 vp_pick = _cls(
     "cb-vp-pick",
     position="absolute", right="14px", bottom="14px", min_width="200px", z_index="10",
-    font_family="var(--font-mono)", font_size="11px", color="var(--fg-muted)",
+    font_family="var(--font-sans)", font_size="12px", color="var(--fg-muted)",
     background=_glass, backdrop_filter="blur(8px)", border="1px solid var(--border)",
     border_radius="var(--r-md)", padding="9px 11px", box_shadow="var(--shadow-md)",
     line_height="1.65", pointer_events="none", opacity="0",
@@ -1252,16 +1262,15 @@ vp_pick = _cls(
 vp_pick_visible = _cls("cb-vp-pick-visible", opacity="1")
 pk_h = _cls(
     "cb-pk-h", display="flex", align_items="center", gap="6px", margin_bottom="4px",
-    font_family="var(--font-sans)", font_size="11px", font_weight="600",
-    letter_spacing="0.03em", text_transform="uppercase", color="var(--accent)",
+    font_family="var(--font-sans)", font_size="12px", font_weight="600", color="var(--accent)",
 )
 css.add_rule(".cb-pk-h .q-icon", Style(font_size="13px"))
 pk_r = _cls("cb-pk-r", display="flex", justify_content="space-between", gap="14px")
-pk_v = _cls("cb-pk-v", color="var(--fg)", font_weight="500",
-            font_family="var(--font-mono)", white_space="pre",
+pk_v = _cls("cb-pk-v", color="var(--fg)", font_weight="400",
+            font_family="var(--font-sans)", white_space="pre",
             font_variant_numeric="tabular-nums")
 pk_v_accent = _cls("cb-pk-v-accent", color="var(--accent)", font_weight="600",
-                   font_family="var(--font-mono)", white_space="pre",
+                   font_family="var(--font-sans)", white_space="pre",
                    font_variant_numeric="tabular-nums")
 
 
@@ -1281,21 +1290,100 @@ css.add_rule(".q-table__bottom", Style(
 css.add_rule(".q-table--bordered", Style(border="1px solid var(--border)"))
 
 
+# ── Rows and spacing: one row height, heads and bar derived ──────────────────
+css.add_rule(
+    ".cb-nav-group-row, .cb-nav-item, .cb-xref-row, .cb-seg-btn, .cb-bm-row, "
+    ".cb-region-item-row, .cb-menu-row, .cb-ctl-seg-btn, .cb-nav-search, .cb-statusbar, .cb-monitor",
+    Style(height="var(--row)", min_height="var(--row)"))
+css.add_rule(".cb-nav-item", Style(padding_top="0", padding_bottom="0"))
+css.add_rule(".cb-nav-search", Style(margin_top="8px", margin_bottom="8px"))
+css.add_rule(".cb-vp-tool", Style(width="var(--row)", height="var(--row)"))
+css.add_rule(".cb-panel-header, .cb-psec-head",
+             Style(height="var(--row-head)", min_height="var(--row-head)"))
+css.add_rule(".cb-prop-title", Style(min_height="var(--row-head)", padding_top="0", padding_bottom="0"))
+css.add_rule(".cb-app-bar", Style(height="var(--row-bar)", min_height="var(--row-bar)"))
+css.add_rule(".cb-psec-body", Style(padding_top="8px", padding_bottom="8px", gap="8px"))
+css.add_rule(".cb-psec-body.q-pa-none", Style(padding_top="0", padding_bottom="0"))
+css.add_rule(".cb-psec-body .cb-gap-sm", Style(gap="8px"))
+css.add_rule(".cb-menu-row:has(> .cb-switch)", Style(justify_content="flex-start", gap="10px"))
+# dense Quasar fields on --field-row (fields with the label inside the frame keep theirs),
+# --field-msg kept free for messages; an app changes both by setting the tokens
+_D = ".q-field--dense:not(.q-field--labeled) "
+css.add_rule(_D + ".q-field__control, " + _D + ".q-field__marginal",
+             Style(height="var(--field-row) !important", min_height="var(--field-row) !important"))
+css.add_rule(_D + ".q-field__native",
+             Style(min_height="0 !important", height="calc(var(--field-row) - 2px) !important"))
+css.add_rule(_D + ".q-field__suffix, " + _D + ".q-field__prefix",
+             Style(padding_top="0 !important", padding_bottom="0 !important",
+                   line_height="calc(var(--field-row) - 2px) !important"))
+css.add_rule(".q-field--with-bottom", Style(padding_bottom="var(--field-msg) !important"))
+css.add_rule(".cb-nav-search .q-field--dense .q-field__control, .cb-nav-search .q-field__marginal, "
+             ".cb-nav-search .q-field__native",
+             Style(height="calc(var(--row) - 2px) !important", min_height="calc(var(--row) - 2px) !important"))
+css.add_rule(".cb-nav-search .q-field__label", Style(top="calc(50% - 10px) !important"))
+css.add_rule(".cb-sidebar-props .q-field--dense .q-field__native", Style(padding_left="8px"))
+
+# table rows and fields inside table cells
+css.add_rule(".q-table th, .q-table td",
+             Style(height="var(--row) !important", padding_top="0 !important", padding_bottom="0 !important"))
+css.add_rule(".q-table td .q-field__control, .q-table td .q-field__marginal",
+             Style(height="calc(var(--row) - 2px) !important", min_height="calc(var(--row) - 2px) !important"))
+css.add_rule(".q-table td .q-field__native, .q-table td .q-field__input",
+             Style(min_height="0 !important", height="calc(var(--row) - 2px) !important",
+                   padding_top="0 !important", padding_bottom="0 !important",
+                   line_height="calc(var(--row) - 2px) !important", align_items="center !important"))
+css.add_rule(".q-btn:not(.q-btn--round):not(.q-btn--dense)",
+             Style(min_height="var(--row)", padding_top="0", padding_bottom="0"))
+css.add_rule(".q-tab", Style(min_height="var(--row-head)"))
+
+# ── Quasar controls ──────────────────────────────────────────────────────────
+css.add_rule(".q-btn", Style(text_transform="none", font_weight="400", font_size="var(--t-small)"))
+# quiet buttons: put the class on a container (settings, side panels); outline buttons get a
+# grey frame, flat buttons grey text, whatever brand colour they carry
+quiet_buttons = _cls("cb-quiet-buttons")
+for _q in (".cb-quiet-buttons", ".cb-sidebar-props"):
+    css.add_rule(_q + " .q-btn--outline", Style(color="var(--fg) !important"))
+    css.add_rule(_q + " .q-btn--outline:before", Style(border_color="var(--border-strong)"))
+    css.add_rule(_q + " .q-btn--flat.q-btn--rectangle", Style(color="var(--fg-muted) !important"))
+# one of several: joined group, chosen part tinted
+css.add_rule(".q-btn-group", Style(border="1px solid var(--border-strong)",
+                                   border_radius="var(--r-sm)", box_shadow="none"))
+css.add_rule(".q-btn-group .q-btn.bg-primary",
+             Style(background="var(--accent-subtle) !important", color="var(--accent) !important"))
+# check box: frame and tick in the text colour, no accent
+css.add_rule(".q-checkbox__bg", Style(background="transparent !important",
+                                      border="1px solid var(--border-strong) !important"))
+css.add_rule(".q-checkbox__inner--truthy .q-checkbox__bg", Style(border_color="var(--fg-muted) !important"))
+css.add_rule(".q-checkbox__svg", Style(color="var(--fg) !important"))
+
+# ── Read-only table: striped rows, semibold header with a rule ───────────────
+table = _cls("cb-table")
+css.add_rule(".cb-table table", Style(border_collapse="collapse"))
+css.add_rule(".cb-table tr:nth-child(even) td", Style(background="var(--bg-muted)"))
+css.add_rule(".cb-table th", Style(font_weight="600", border_bottom="1px solid var(--border-strong)"))
+
+
 # Token variables and base typography.
 css.add_rule(":root", Style(**RAW, **SCALE, **LIGHT))
 css.add_rule('[data-theme="dark"]', Style(**DARK))
+# Quasar brand slots follow the theme (the accent is lighter on dark)
+css.add_rule("body", Style(**{
+    "--q-primary": "var(--accent) !important", "--q-accent": "var(--accent) !important",
+    "--q-info": "var(--accent) !important",
+}))
 
 css.add_rule("body", Style(
     font_family="var(--font-sans)", font_size="var(--t-body)", line_height="1.55",
+    font_variant_numeric="tabular-nums lining-nums",
     color="var(--fg)", background="var(--bg)",
     font_feature_settings="'cv05' 1, 'ss01' 1",
 ))
 css.add_rule(".cb-h1", Style(
-    font_size="var(--t-h1)", font_weight="600", letter_spacing="var(--ls-tight)",
+    font_size="var(--t-h1)", font_weight="600",
     color="var(--fg)", margin="0",
 ))
 css.add_rule(".cb-h2", Style(
-    font_size="var(--t-h2)", font_weight="600", letter_spacing="var(--ls-snug)",
+    font_size="var(--t-h2)", font_weight="600",
     color="var(--fg)", margin="0",
 ))
 css.add_rule("code, kbd, samp", Style(
@@ -1343,6 +1431,24 @@ _MEDIA_DARK = (
 )
 
 
+_FONTS = [
+    ("Source Sans 3", "normal", "200 900", "SourceSans3VF-Upright.ttf.woff2"),
+    ("Source Sans 3", "italic", "200 900", "SourceSans3VF-Italic.ttf.woff2"),
+    ("Source Code Pro", "normal", "200 900", "SourceCodeVF-Upright.ttf.woff2"),
+]
+
+
+@functools.lru_cache
+def _font_faces():
+    """@font-face rules with the shipped fonts (SIL OFL 1.1, see fonts/) as data urls"""
+    folder = importlib.resources.files(__package__) / "fonts"
+    return "".join(
+        f"@font-face{{font-family:'{fam}';font-style:{style};font-weight:{weight};font-display:swap;"
+        f"src:url(data:font/woff2;base64,{base64.b64encode((folder / name).read_bytes()).decode()})"
+        " format('woff2')}"
+        for fam, style, weight, name in _FONTS)
+
+
 def call_js_every_page(app, func, key=None):
     """``app.call_js``, run again when a new browser page connects (if ngapp supports it)."""
     try:
@@ -1364,18 +1470,8 @@ def install(app, default_theme="system"):
     _active_theme = resolved
 
     def _boot(js):
-        pre = js.document.createElement("link")
-        pre.rel = "preconnect"
-        pre.href = "https://fonts.gstatic.com"
-        pre.crossOrigin = "anonymous"
-        js.document.head.appendChild(pre)
-        font = js.document.createElement("link")
-        font.rel = "stylesheet"
-        font.href = (
-            "https://fonts.googleapis.com/css2?"
-            "family=IBM+Plex+Sans:wght@400;500;600;700&"
-            "family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-        )
+        font = js.document.createElement("style")
+        font.textContent = _font_faces()
         js.document.head.appendChild(font)
         js.document.documentElement.setAttribute("data-theme", resolved)
         kf = js.document.createElement("style")
